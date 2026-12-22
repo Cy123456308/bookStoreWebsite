@@ -9,10 +9,8 @@ from models import (
 )
 from helpers import _dumps
 
-ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
-ADMIN_PASS = os.environ.get("ADMIN_PASS", "admin")
-if ADMIN_USER == "admin" and ADMIN_PASS == "admin":
-    print("[WARNING] 管理アカウントがデフォルト(admin/admin)です。環境変数 ADMIN_USER/ADMIN_PASS で変更してください。")
+ADMIN_USER = os.environ.get("ADMIN_USER")
+ADMIN_PASS = os.environ.get("ADMIN_PASS")
 
 
 def _add_column_if_missing(table_name, column_name, col_type, default_val=None):
@@ -194,7 +192,7 @@ def init_db():
             businessNote="また、日本と中国の出版社間の相互交流を深める目的で関連の文化交流活動の計画と推進を行っております。お気軽にお問い合わせください。",
         ))
 
-    if AdminUser.query.count() == 0:
+    if ADMIN_USER and ADMIN_PASS and AdminUser.query.count() == 0:
         db.session.add(AdminUser(
             username=ADMIN_USER,
             password_hash=generate_password_hash(ADMIN_PASS),

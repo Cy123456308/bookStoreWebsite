@@ -1,22 +1,54 @@
-# OS / editor
+# Local tools and logs
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
+.claude/
+.codex/
+*.log
+/backups/
 
-# Python backend
-backend/__pycache__/
-backend/**/*.pyc
-backend/.venv/
-backend/venv/
-backend/site.db
-backend/uploads/
+# Environment, private keys and local databases
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.sqlite*
+*.db
+*.db-*
+*.sql
+*.sql.gz
+/backend_php/hirogawa
+/backend_php/hirogawa-*
+auth.json
+
+# Laravel runtime and Composer
+/backend_php/vendor/
+/backend_php/public/storage
+/backend_php/public/uploads/
+/backend_php/.phpunit.result.cache
+/backend_php/.phpunit.cache/
 
 # Frontend
-frontend/node_modules/
-frontend/dist/
-frontend/.env.local
-frontend/.env.*.local
+node_modules/
+/frontend/dist/
+*.tsbuildinfo
 
-# Logs
-*.log
+# Legacy Python service
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+/backend_python/uploads/
+/backend/uploads/
+
+# Local release records and scripts tied to the original server
+/HANDOVER_HIROGAWA.md
+/DEPLOYMENT_SAKURA_PHP_CHECKLIST.md
+/scripts/deploy-*.ps1
+/scripts/migrate-purchase-nav.ps1

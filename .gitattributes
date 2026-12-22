@@ -1,0 +1,4 @@
+/html/** linguist-vendored
+*.jpg binary
+*.png binary
+*.webp binary
