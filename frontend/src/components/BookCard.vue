@@ -42,6 +42,7 @@ const auth = useAuthStore()
         ¥<InlineEdit
           :model-value="String(book.price || 0)"
           :editing="auth.editing"
+          compact
           placeholder="価格"
           @save="(v) => onSave?.(book, 'price', Number(v) || 0)"
         />
@@ -58,8 +59,8 @@ const auth = useAuthStore()
 }
 
 .book-card__cover {
-  width: 100%;
-  max-width: 100%;
+  width: min(175px, 100%);
+  max-width: 175px;
   aspect-ratio: 3 / 4;
   background: #ddd;
   display: flex;
@@ -83,12 +84,13 @@ const auth = useAuthStore()
 .book-card__cover img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .book-card__title {
   font-size: 14px;
   margin: 8px 0 4px;
+  overflow-wrap: anywhere;
 }
 
 .book-card__author,
@@ -96,5 +98,10 @@ const auth = useAuthStore()
   font-size: 12px;
   color: #666;
   margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.book-card__price {
+  white-space: nowrap;
 }
 </style>

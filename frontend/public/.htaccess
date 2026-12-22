@@ -1,6 +1,21 @@
 RewriteEngine On
 RewriteBase /
 
+# Preserve bearer tokens when Apache passes rewritten requests to PHP-CGI.
+RewriteCond %{HTTP:Authorization} .+
+RewriteRule ^ - [E=HTTP_AUTHORIZATION:%0]
+
+# Deny direct browser access to Laravel source, secrets, and the SQLite file.
+# THE_REQUEST remains /api/... when the API rule internally rewrites to PHP.
+RewriteCond %{THE_REQUEST} \s/+backend_php(?:[/?\s]|$) [NC]
+RewriteRule ^backend_php(?:/.*)?$ - [F,L]
+
+# 将 API 请求交给 Laravel 的前端控制器。
+RewriteRule ^api(?:/.*)?$ backend_php/public/index.php [L,QSA]
+
+# 上传文件存放在 Laravel storage 中，但通过 /uploads URL 提供访问。
+RewriteRule ^uploads/(.*)$ backend_php/storage/app/public/uploads/$1 [L]
+
 # 让已存在的文件/目录正常访问
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d

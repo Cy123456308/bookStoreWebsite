@@ -39,7 +39,7 @@ async function onSubmit(e: Event) {
           {{ loading ? 'ログイン中…' : 'ログイン' }}
         </button>
       </form>
-      <p class="admin-login-hint">初期値: admin / admin（環境変数 ADMIN_USER / ADMIN_PASS で変更）</p>
+      <p class="admin-login-hint">管理者アカウントは、デプロイ済みのデータベース設定を使用します。</p>
     </div>
   </div>
 </template>

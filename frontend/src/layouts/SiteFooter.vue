@@ -1,11 +1,7 @@
-<script setup lang="ts">
-// 页脚：源站 auto-footer —— 白底、居中、灰色 12px 版权
-</script>
-
 <template>
   <footer class="site-footer">
     <div class="site-footer__content">
-      <p class="site-footer__copy">著作権所有© 株式会社ヒロガワ</p>
+      <p class="site-footer__copy">© HIROGAWA CO.,LTD. All Rights Reserved.</p>
     </div>
   </footer>
 </template>
@@ -16,7 +12,7 @@
 }
 
 .site-footer__content {
-  width: 1200px;
+  width: min(1200px, calc(100% - 32px));
   margin: 0 auto;
   padding: 12px 0 13px;
   text-align: center;
@@ -26,5 +22,9 @@
 
 .site-footer__copy {
   margin: 0;
+}
+
+@media (max-width: 480px) {
+  .site-footer__content { width: calc(100% - 24px); }
 }
 </style>

@@ -16,6 +16,17 @@ export interface Book {
   featured: boolean
 }
 
+export interface RightsBook {
+  id: string
+  title: string
+  author: string
+  publisher: string
+  cover: string
+  publisherUrl: string
+  sortOrder: number
+  visible: boolean
+}
+
 export interface Category {
   id: string
   name: string
@@ -84,6 +95,13 @@ export interface SiteInfo {
   businessLead?: string
   businessIntro?: string
   businessNote?: string
+  rightsIntro?: string
+  rightsProcess?: string
+  rightsClosing?: string
+  contactPanelMode?: 'details' | 'text' | 'image'
+  contactPanelText?: string
+  contactPanelImage?: string
+  contactPanelImage2?: string
 }
 
 export interface ContactPayload {
@@ -95,6 +113,16 @@ export interface ContactPayload {
   address?: string
   subject?: string
   message: string
+}
+
+export interface ContactMessage extends ContactPayload {
+  id: number
+  createdAt: string
+  readAt: string | null
+}
+
+export interface ContactInbox extends Paginated<ContactMessage> {
+  unread: number
 }
 
 export interface Paginated<T> {

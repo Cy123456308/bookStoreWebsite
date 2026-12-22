@@ -2,10 +2,13 @@ import type {
   Article,
   Banner,
   Book,
+  RightsBook,
   BookQuery,
   ArticleQuery,
   Category,
   ContactPayload,
+  ContactInbox,
+  ContactMessage,
   DownloadFile,
   NavItem,
   Paginated,
@@ -57,6 +60,8 @@ function normalizeSite(site: SiteInfo): SiteInfo {
   return {
     ...site,
     logoUrl: resolveAssetUrl(site.logoUrl),
+    contactPanelImage: resolveAssetUrl(site.contactPanelImage),
+    contactPanelImage2: resolveAssetUrl(site.contactPanelImage2),
   }
 }
 
@@ -114,6 +119,26 @@ export function fetchBook(id: string): Promise<Book> {
   return getJSON<Book>(`${API_BASE}/books/${id}`).then(normalizeBook)
 }
 
+export function fetchRightsBooks(page = 1, pageSize = 24): Promise<Paginated<RightsBook>> {
+  return getJSON<Paginated<RightsBook>>(`${API_BASE}/rights-books?page=${page}&pageSize=${pageSize}`)
+    .then((data) => normalizePaginated(data, (book) => ({ ...book, cover: resolveAssetUrl(book.cover) ?? book.cover })))
+}
+
+export function adminFetchRightsBooks(page = 1): Promise<Paginated<RightsBook>> {
+  return sendJSON<Paginated<RightsBook>>('GET', `/admin/rights-books?pageSize=100&page=${page}`)
+    .then((data) => normalizePaginated(data, (book) => ({ ...book, cover: resolveAssetUrl(book.cover) ?? book.cover })))
+}
+
+export function createRightsBook(data: Partial<RightsBook>): Promise<RightsBook> {
+  return sendJSON<RightsBook>('POST', '/rights-books', data)
+}
+export function updateRightsBook(id: string, data: Partial<RightsBook>): Promise<RightsBook> {
+  return sendJSON<RightsBook>('PUT', `/rights-books/${id}`, data)
+}
+export function deleteRightsBook(id: string): Promise<{ ok: boolean }> {
+  return sendJSON<{ ok: boolean }>('DELETE', `/rights-books/${id}`)
+}
+
 export function fetchArticles(params?: ArticleQuery): Promise<Paginated<Article>> {
   const qs = new URLSearchParams()
   if (params?.page) qs.set('page', String(params.page))
@@ -134,11 +159,15 @@ export function fetchDownloads(): Promise<DownloadFile[]> {
 export async function submitContact(payload: ContactPayload): Promise<{ ok: boolean }> {
   const res = await fetch(`${API_BASE}/contact`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   })
   if (!res.ok) {
-    throw new Error(`Failed to submit contact: ${res.status}`)
+    const result = await res.json().catch(() => null)
+    const validation = result?.errors && typeof result.errors === 'object'
+      ? Object.values(result.errors as Record<string, unknown>).flat().join(' ')
+      : ''
+    throw new Error(validation || result?.message || `送信に失敗しました (${res.status})`)
   }
   return (await res.json()) as { ok: boolean }
 }
@@ -155,10 +184,18 @@ function authHeaders(): Record<string, string> {
   return t ? { Authorization: `Bearer ${t}` } : {}
 }
 
+export function adminFetchContactMessages(page = 1): Promise<ContactInbox> {
+  return sendJSON<ContactInbox>('GET', `/admin/contact-messages?page=${page}`)
+}
+
+export function adminMarkContactMessageRead(id: number): Promise<ContactMessage> {
+  return sendJSON<ContactMessage>('PATCH', `/admin/contact-messages/${id}/read`)
+}
+
 async function sendJSON<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(`${API_BASE}${url}`, {
     method,
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...authHeaders() },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (!res.ok) {
@@ -166,6 +203,12 @@ async function sendJSON<T>(method: string, url: string, body?: unknown): Promise
     try {
       const e = await res.json()
       if (e && typeof e.error === 'string') msg = e.error
+      else if (e && typeof e.message === 'string') {
+        const validation = e.errors && typeof e.errors === 'object'
+          ? Object.values(e.errors as Record<string, unknown>).flat().join(' ')
+          : ''
+        msg = validation || e.message
+      }
     } catch {
       // ignore parse error
     }
@@ -207,7 +250,7 @@ export function uploadImage(file: File): Promise<{ url: string }> {
   fd.append('file', file)
   return fetch(`${API_BASE}/admin/upload`, {
     method: 'POST',
-    headers: authHeaders(),
+    headers: { Accept: 'application/json', ...authHeaders() },
     body: fd,
   }).then(async (r) => {
     if (!r.ok) {
@@ -215,6 +258,12 @@ export function uploadImage(file: File): Promise<{ url: string }> {
       try {
         const e = await r.json()
         if (e && typeof e.error === 'string') msg = e.error
+        else if (e && typeof e.message === 'string') {
+          const validation = e.errors && typeof e.errors === 'object'
+            ? Object.values(e.errors as Record<string, unknown>).flat().join(' ')
+            : ''
+          msg = validation || e.message
+        }
       } catch {
         // ignore
       }
@@ -283,7 +332,7 @@ export function adminFetchNav(): Promise<NavItem[]> {
   return sendJSON<NavItem[]>('GET', '/admin/nav')
 }
 export function adminFetchCategoryUsage(): Promise<Array<{ id: string; name: string; bookCount: number }>> {
-  return sendJSON<Array<{ id: string; name: string; bookCount: number }>>('GET', '/admin/categories/usage')
+  return fetchCategoryUsage()
 }
 export function createNavItem(data: Partial<NavItem>): Promise<NavItem> {
   return sendJSON<NavItem>('POST', '/admin/nav', data)

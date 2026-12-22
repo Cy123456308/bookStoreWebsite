@@ -1,9 +1,16 @@
 <script setup lang="ts">
+import SizeEditor from '@/components/SizeEditor.vue'
+import SizedText from '@/components/SizedText.vue'
 import { ref, watch, nextTick } from 'vue'
+import { useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
 
 const props = defineProps<{
   modelValue: string
   editing: boolean
+  compact?: boolean
+  sized?: boolean
   tag?: 'input' | 'textarea'
   placeholder?: string
 }>()
@@ -59,15 +66,26 @@ function onKeydown(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="inline-edit">
+  <div class="inline-edit" :class="{ 'inline-edit--compact': compact }">
     <div v-if="!editing" class="inline-edit__display">
       <slot>
-        <span :class="{ 'inline-edit__placeholder': !modelValue }">
+        <SizedText v-if="modelValue && (sized || tag === 'textarea')" :value="modelValue" />
+        <span v-else :class="{ 'inline-edit__placeholder': !modelValue }">
           {{ modelValue || placeholder || '未設定' }}
         </span>
       </slot>
-      <span class="inline-edit__hint">編集するには「編集開始」をクリック</span>
+      <span v-if="auth.isLoggedIn" class="inline-edit__hint">編集するには「編集開始」をクリック</span>
     </div>
+    <SizeEditor
+      v-else-if="sized || tag === 'textarea'"
+      v-model="localValue"
+      :label="placeholder || '本文'"
+      :placeholder="placeholder"
+      :rows="sized ? 2 : 5"
+      inline
+      @commit="onBlur"
+      @cancel="localValue = modelValue"
+    />
     <component
       v-else
       :is="tag || 'input'"
@@ -88,11 +106,17 @@ function onKeydown(e: KeyboardEvent) {
   width: 100%;
 }
 
+.inline-edit--compact {
+  width: auto;
+  min-width: 4ch;
+}
+
 .inline-edit__display {
   display: flex;
   align-items: center;
   gap: 8px;
   cursor: default;
+  position: relative;
 }
 
 .inline-edit__placeholder {
@@ -101,9 +125,17 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 .inline-edit__hint {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 4px);
+  z-index: 2;
   font-size: 10px;
-  color: #bbb;
+  color: #fff;
+  background: #333;
+  border-radius: 3px;
+  padding: 4px 6px;
   white-space: nowrap;
+  pointer-events: none;
   opacity: 0;
   transition: opacity 0.2s;
 }
@@ -122,6 +154,10 @@ function onKeydown(e: KeyboardEvent) {
   background: #fffde7;
   box-sizing: border-box;
   border-radius: 3px;
+}
+
+.inline-edit--compact .inline-edit__input {
+  width: 8ch;
 }
 
 .inline-edit__input:focus {

@@ -26,8 +26,11 @@ export const useAuthStore = defineStore('auth', () => {
       username.value = u
       localStorage.setItem(USERNAME_KEY, u)
       return true
-    } catch {
-      error.value = 'ユーザー名またはパスワードが違います'
+    } catch (err) {
+      const message = err instanceof Error ? err.message : ''
+      error.value = message === 'Invalid credentials'
+        ? 'ユーザー名またはパスワードが違います'
+        : `ログインに失敗しました: ${message || '通信エラー'}`
       return false
     }
   }

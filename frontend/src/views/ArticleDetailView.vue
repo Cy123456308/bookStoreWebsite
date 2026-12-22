@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { decodeText } from '@/textSize'
 import { ref, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useArticlesStore } from '@/stores/articles'
+import { useBooksStore } from '@/stores/books'
 import { useAuthStore } from '@/stores/auth'
 import { updateArticle, uploadImage } from '@/api'
 import type { Article } from '@/types'
@@ -9,6 +11,7 @@ import InlineEdit from '@/components/InlineEdit.vue'
 
 const route = useRoute()
 const articles = useArticlesStore()
+const books = useBooksStore()
 const auth = useAuthStore()
 
 const article = ref<Article | null>(null)
@@ -27,7 +30,7 @@ async function load(id: string) {
   article.value = res
 }
 
-async function saveField(field: string, value: string) {
+async function saveField(field: string, value: string | number | boolean) {
   if (!article.value) return
   saving.value = true
   saveMsg.value = ''
@@ -36,8 +39,8 @@ async function saveField(field: string, value: string) {
     article.value = { ...article.value, ...updated }
     saveMsg.value = '保存しました'
     setTimeout(() => (saveMsg.value = ''), 2000)
-  } catch {
-    saveMsg.value = '保存に失敗しました'
+  } catch (e) {
+    saveMsg.value = '保存に失敗しました: ' + (e instanceof Error ? e.message : '')
   } finally {
     saving.value = false
   }
@@ -53,14 +56,17 @@ async function onCoverUpload(file: File) {
     article.value = { ...article.value, ...updated }
     saveMsg.value = '画像を更新しました'
     setTimeout(() => (saveMsg.value = ''), 2000)
-  } catch {
-    saveMsg.value = 'アップロードに失敗しました'
+  } catch (e) {
+    saveMsg.value = 'アップロードに失敗しました: ' + (e instanceof Error ? e.message : '')
   } finally {
     saving.value = false
   }
 }
 
-onMounted(() => load(route.params.id as string))
+onMounted(() => {
+  load(route.params.id as string)
+  books.loadCategories().catch(() => {})
+})
 watch(
   () => route.params.id,
   (id) => {
@@ -71,7 +77,7 @@ watch(
 
 <template>
   <section class="article">
-    <RouterLink class="article__back" to="/shhy">‹ コラム一覧へ</RouterLink>
+    <RouterLink class="article__back" to="/shhy">‹ お知らせ一覧へ</RouterLink>
 
     <p v-if="notFound" class="article__empty">記事が見つかりませんでした。</p>
 
@@ -83,11 +89,11 @@ watch(
       </div>
 
       <span v-if="article.cover || auth.editing" class="article__cover">
-        <img v-if="article.cover" :src="article.cover" :alt="article.title" />
+        <img v-if="article.cover" :src="article.cover" :alt="decodeText(article.title).text" />
         <label class="article__cover-upload">
           <input
             type="file"
-            accept="image/*"
+            accept="image/png,image/jpeg,image/gif,image/webp"
             @change="(e) => {
               const t = e.target as HTMLInputElement
               if (t.files?.[0]) onCoverUpload(t.files[0])
@@ -98,7 +104,7 @@ watch(
       </span>
       <h1 class="article__title">
         <InlineEdit
-          :model-value="article.title"
+          sized :model-value="article.title"
           :editing="auth.editing"
           placeholder="タイトル"
           @save="(v) => saveField('title', v)"
@@ -112,6 +118,16 @@ watch(
           @save="(v) => saveField('publishedAt', v)"
         />
       </p>
+      <div v-if="auth.editing" class="article__admin-meta">
+        <label>カテゴリ
+          <select :value="article.category || ''" @change="saveField('category', ($event.target as HTMLSelectElement).value)">
+            <option value="">未分類</option>
+            <option v-for="category in books.categories" :key="category.id" :value="category.id">{{ category.name }}</option>
+          </select>
+        </label>
+        <label>並び順<input :value="article.sortWeight" type="number" @change="saveField('sortWeight', Number(($event.target as HTMLInputElement).value))" /></label>
+        <label>ホームおすすめ<input :checked="article.featured" type="checkbox" @change="saveField('featured', ($event.target as HTMLInputElement).checked)" /></label>
+      </div>
       <div class="article__text">
         <InlineEdit
           :model-value="article.body || ''"
@@ -190,6 +206,7 @@ watch(
   font-size: 24px;
   margin: 0 0 8px;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .article__date {
@@ -198,11 +215,16 @@ watch(
   margin: 0 0 20px;
 }
 
+.article__admin-meta { display: flex; flex-wrap: wrap; gap: 12px 18px; margin: 0 0 18px; padding: 12px; border: 1px solid #ddd; background: #fff; }
+.article__admin-meta label { display: flex; align-items: center; gap: 7px; color: #555; font-size: 12px; }
+.article__admin-meta input:not([type="checkbox"]), .article__admin-meta select { padding: 6px; border: 1px solid #ccc; font: inherit; }
+
 .article__text {
   font-size: 14px;
   line-height: 1.9;
   color: #333;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .article__empty {

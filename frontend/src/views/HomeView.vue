@@ -1,16 +1,19 @@
 <script setup lang="ts">
+import SizedText from '@/components/SizedText.vue'
+import { decodeText } from '@/textSize'
 import { ref, onMounted, computed } from 'vue'
 import BannerCarousel from '@/components/BannerCarousel.vue'
 import BookCard from '@/components/BookCard.vue'
-import BookRow from '@/components/BookRow.vue'
+import RightsBookCard from '@/components/RightsBookCard.vue'
 import { useBannersStore } from '@/stores/banners'
 import { useBooksStore } from '@/stores/books'
 import { useArticlesStore } from '@/stores/articles'
 import { useAuthStore } from '@/stores/auth'
 import { useSiteStore } from '@/stores/site'
-import { updateBanner, updateBook, uploadImage, createBanner, deleteBanner } from '@/api'
+import { updateBanner, updateBook, uploadImage, createBanner, deleteBanner, fetchRightsBooks } from '@/api'
 import InlineEdit from '@/components/InlineEdit.vue'
-import type { Banner, Book, HomeSection } from '@/types'
+import ImageField from '@/components/ImageField.vue'
+import type { Banner, Book, HomeSection, RightsBook } from '@/types'
 
 const banners = useBannersStore()
 const books = useBooksStore()
@@ -20,6 +23,16 @@ const site = useSiteStore()
 
 const saving = ref(false)
 const saveMsg = ref('')
+const showBannerForm = ref(false)
+const bannerDraft = ref({ id: '', image: '', title: '', link: '', sortWeight: 0 })
+const recentRightsBooks = ref<RightsBook[]>([])
+const rightsBooksError = ref(false)
+const rightsBooksLoading = ref(true)
+const clientDraft = ref('')
+const demoClients = new Set(['テック企業', 'スタートアップ', '教育機関'])
+const visibleClients = computed(() =>
+  (site.info?.clients || []).filter((client) => client.trim() && !demoClients.has(client.trim())),
+)
 
 // Map of bookId -> Book for quick lookup
 const bookMap = computed(() => {
@@ -37,10 +50,14 @@ onMounted(() => {
   books.loadBooks().catch(() => {})
   articles.loadArticles({ pageSize: 5 }).catch(() => {})
   site.loadSite().catch(() => {})
+  fetchRightsBooks(1, 8)
+    .then((result) => { recentRightsBooks.value = result.items })
+    .catch(() => { rightsBooksError.value = true })
+    .finally(() => { rightsBooksLoading.value = false })
 })
 
 // --- Banner management ---
-async function saveBannerField(banner: Banner, field: string, value: string) {
+async function saveBannerField(banner: Banner, field: string, value: string | number) {
   saving.value = true
   saveMsg.value = ''
   try {
@@ -61,18 +78,35 @@ async function saveBannerField(banner: Banner, field: string, value: string) {
   }
 }
 
-async function addBanner() {
+function addBanner() {
+  bannerDraft.value = {
+    id: crypto.randomUUID().replace(/-/g, '').slice(0, 20),
+    image: '',
+    title: '',
+    link: '',
+    sortWeight: banners.banners.length,
+  }
+  showBannerForm.value = true
+  saveMsg.value = ''
+}
+
+async function saveNewBanner() {
+  if (!bannerDraft.value.image) {
+    saveMsg.value = 'バナー画像を先にアップロードしてください'
+    return
+  }
   saving.value = true
   saveMsg.value = ''
   try {
-    console.log('[Banner] creating new banner')
-    const created = await createBanner({ image: '', title: '新しいバナー', link: '', order: banners.banners.length + 1 })
-    console.log('[Banner] created:', created)
-    banners.banners.push(created)
+    const created = await createBanner({
+      ...bannerDraft.value,
+      order: banners.banners.length + 1,
+    })
+    banners.banners = [...banners.banners, created].sort((a, b) => a.sortWeight - b.sortWeight)
+    showBannerForm.value = false
     saveMsg.value = 'バナーを追加しました'
     setTimeout(() => (saveMsg.value = ''), 2000)
   } catch (e) {
-    console.error('[Banner] add failed:', e)
     saveMsg.value = '追加に失敗: ' + (e instanceof Error ? e.message : '')
   } finally {
     saving.value = false
@@ -156,6 +190,28 @@ function selectSectionBook(index: number, bookId: string) {
   if (!site.info) return
   site.info.homeSections[index].bookId = bookId
 }
+
+function addClient() {
+  const name = clientDraft.value.trim()
+  if (!name || !site.info) return
+  site.info.clients.push(name)
+  clientDraft.value = ''
+}
+
+async function saveClients() {
+  if (!site.info) return
+  saving.value = true
+  saveMsg.value = ''
+  try {
+    await site.saveSite()
+    saveMsg.value = '主要合作伙伴已保存'
+    setTimeout(() => (saveMsg.value = ''), 2000)
+  } catch (e) {
+    saveMsg.value = '保存失败: ' + (e instanceof Error ? e.message : '')
+  } finally {
+    saving.value = false
+  }
+}
 </script>
 
 <template>
@@ -175,6 +231,16 @@ function selectSectionBook(index: number, bookId: string) {
         <h3 class="home__admin-title">バナー管理</h3>
         <button type="button" class="home__admin-add" @click="addBanner">+ バナー追加</button>
       </div>
+      <form v-if="showBannerForm" class="home__admin-new-banner" @submit.prevent="saveNewBanner">
+        <label>タイトル<input v-model="bannerDraft.title" type="text" /></label>
+        <label>リンク<input v-model="bannerDraft.link" type="text" placeholder="/books または URL" /></label>
+        <label>並び順<input v-model.number="bannerDraft.sortWeight" type="number" min="0" /></label>
+        <ImageField v-model="bannerDraft.image" label="バナー画像（必須）" />
+        <div class="home__admin-new-actions">
+          <button type="button" @click="showBannerForm = false">キャンセル</button>
+          <button type="submit" :disabled="saving || !bannerDraft.image">{{ saving ? '保存中…' : '作成' }}</button>
+        </div>
+      </form>
       <div v-for="b in banners.banners" :key="b.id" class="home__admin-banner-item">
         <div class="home__admin-banner-preview">
           <img v-if="b.image" :src="b.image" :alt="b.title" />
@@ -184,7 +250,7 @@ function selectSectionBook(index: number, bookId: string) {
           <label class="home__admin-banner-upload">
             <input
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/gif,image/webp"
               @change="(e) => {
                 const t = e.target as HTMLInputElement
                 if (t.files?.[0]) onBannerImageUpload(b, t.files[0])
@@ -204,6 +270,14 @@ function selectSectionBook(index: number, bookId: string) {
             placeholder="リンクURL"
             @save="(v) => saveBannerField(b, 'link', v)"
           />
+          <label class="home__admin-sort">並び順
+            <input
+              :value="b.sortWeight"
+              type="number"
+              min="0"
+              @change="(e) => saveBannerField(b, 'sortWeight', Number((e.target as HTMLInputElement).value))"
+            />
+          </label>
         </div>
         <button type="button" class="home__admin-remove" @click="removeBanner(b)">削除</button>
       </div>
@@ -260,19 +334,19 @@ function selectSectionBook(index: number, bookId: string) {
       <!-- Show articles only for first section -->
       <div v-if="idx === 0" class="home__featured-news">
         <div class="home__news-head">
-          <h2 class="home__news-title">コラム</h2>
+          <h2 class="home__news-title">お知らせ</h2>
           <RouterLink class="home__news-more" to="/shhy">もっと見る&gt;&gt;</RouterLink>
         </div>
         <ul class="home__news-list">
           <li v-for="a in articles.articles" :key="a.id" class="home__news-item">
             <RouterLink class="home__news-link" :to="`/shhy/${a.id}`">
               <span class="home__news-thumb">
-                <img v-if="a.cover" :src="a.cover" :alt="a.title" />
+                <img v-if="a.cover" :src="a.cover" :alt="decodeText(a.title).text" />
                 <span v-else>图</span>
               </span>
               <span class="home__news-text">
-                <span class="home__news-item-title">{{ a.title }}</span>
-                <span v-if="a.excerpt" class="home__news-item-desc">{{ a.excerpt }}</span>
+                <span class="home__news-item-title"><SizedText :value="a.title" /></span>
+                <span v-if="a.excerpt" class="home__news-item-desc"><SizedText :value="a.excerpt" /></span>
               </span>
             </RouterLink>
           </li>
@@ -288,7 +362,7 @@ function selectSectionBook(index: number, bookId: string) {
 
     <!-- 在售書籍グリッド -->
     <h2 class="home__section-title">
-      書籍（在售）
+      主要出版物
       <span v-if="auth.isLoggedIn && auth.editing" class="home__edit-hint">
         書籍の編集は「書籍」ページで行います
       </span>
@@ -303,8 +377,42 @@ function selectSectionBook(index: number, bookId: string) {
     </div>
     <p v-else class="home__empty">書籍データを読み込み中…（占位）</p>
 
-    <!-- 書籍シリーズ：横向き一覧行 -->
-    <BookRow :books="books.books" title="書籍シリーズ" />
+    <section class="home__rights" aria-labelledby="home-rights-title">
+      <div class="home__rights-head">
+        <div>
+          <h2 id="home-rights-title" class="home__section-title">著作権事業</h2>
+          <p class="home__rights-subtitle">著作権契約の代表例</p>
+        </div>
+        <RouterLink class="home__rights-more" to="/rights/books">もっと見る →</RouterLink>
+      </div>
+      <div v-if="recentRightsBooks.length" class="home__rights-grid">
+        <RightsBookCard v-for="book in recentRightsBooks" :key="book.id" :book="book" />
+      </div>
+      <p v-else-if="rightsBooksError" class="home__empty" role="alert">書籍を読み込めませんでした。</p>
+      <p v-else-if="!rightsBooksLoading" class="home__empty">書籍は準備中です。</p>
+    </section>
+
+    <section v-if="visibleClients.length || auth.editing" class="home__clients" aria-labelledby="clients-title">
+      <h2 id="clients-title" class="home__section-title">主な提携先</h2>
+      <ul v-if="visibleClients.length" class="home__clients-list">
+        <li v-for="(client, index) in visibleClients" :key="`${client}-${index}`">
+          <span>{{ client }}</span>
+          <button
+            v-if="auth.editing"
+            type="button"
+            class="home__client-remove"
+            :aria-label="`${client} を削除`"
+            @click="site.info?.clients.splice(site.info.clients.indexOf(client), 1)"
+          >削除</button>
+        </li>
+      </ul>
+      <p v-else class="home__empty">合作伙伴名单尚未添加。</p>
+      <form v-if="auth.editing" class="home__client-editor" @submit.prevent="addClient">
+        <input v-model="clientDraft" type="text" placeholder="合作伙伴名称" aria-label="合作伙伴名称" />
+        <button type="submit" :disabled="!clientDraft.trim()">添加</button>
+        <button type="button" :disabled="saving" @click="saveClients">{{ saving ? '保存中…' : '保存合作伙伴' }}</button>
+      </form>
+    </section>
   </div>
 </template>
 
@@ -333,6 +441,23 @@ function selectSectionBook(index: number, bookId: string) {
   justify-content: space-between;
   margin-bottom: 12px;
 }
+
+.home__admin-new-banner {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+  padding: 16px;
+  margin-bottom: 16px;
+  background: #fff;
+  border: 1px solid #ddd;
+}
+
+.home__admin-new-banner > label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.home__admin-new-banner > label input { min-width: 0; padding: 8px; border: 1px solid #ccc; font: inherit; }
+.home__admin-new-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+.home__admin-new-actions button { padding: 8px 16px; border: 1px solid #ccc; background: #fff; cursor: pointer; }
+.home__admin-new-actions button[type="submit"] { border-color: #333; background: #333; color: #fff; }
+@media (max-width: 600px) { .home__admin-new-banner { grid-template-columns: 1fr; } .home__admin-new-actions { grid-column: 1; } }
 
 .home__admin-title {
   font-size: 14px;
@@ -425,6 +550,9 @@ function selectSectionBook(index: number, bookId: string) {
   display: none;
 }
 
+.home__admin-sort { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.home__admin-sort input { width: 64px; padding: 4px; border: 1px solid #ccc; }
+
 .home__featured {
   display: flex;
   gap: 20px;
@@ -432,7 +560,8 @@ function selectSectionBook(index: number, bookId: string) {
 }
 
 .home__featured-book {
-  width: 415px;
+  width: min(415px, 35%);
+  min-width: 0;
   flex-shrink: 0;
 }
 
@@ -486,11 +615,13 @@ function selectSectionBook(index: number, bookId: string) {
   gap: 16px;
   text-decoration: none;
   color: inherit;
+  min-width: 0;
 }
 
 .home__book-promo-cover {
-  width: 104px;
-  height: 153px;
+  width: 132px;
+  height: auto;
+  aspect-ratio: 3 / 4;
   flex-shrink: 0;
   background: #ddd;
   display: flex;
@@ -503,7 +634,7 @@ function selectSectionBook(index: number, bookId: string) {
 .home__book-promo-cover img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .home__book-promo-title {
@@ -677,7 +808,119 @@ function selectSectionBook(index: number, bookId: string) {
   gap: 20px;
 }
 
+@media (max-width: 800px) {
+  .home__featured { flex-direction: column; gap: 24px; }
+  .home__featured-book { width: 100%; }
+  .home__book-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 14px; }
+  .home__clients-list { gap: 8px 18px; }
+}
+
+@media (max-width: 480px) {
+  .home__book-promo-link { align-items: flex-start; gap: 12px; }
+  .home__book-promo-cover { width: min(34vw, 132px); }
+  .home__book-promo-title { font-size: 15px; }
+  .home__news-thumb { width: 56px; height: 72px; }
+  .home__news-link { gap: 10px; }
+  .home__section-title { font-size: 18px; margin-top: 26px; }
+  .home__rights-head { align-items: flex-start; }
+  .home__rights-more { white-space: nowrap; }
+  .home__client-editor input { min-width: 0; width: 100%; box-sizing: border-box; }
+  .home__client-editor { flex-direction: column; }
+}
+
+.home__rights {
+  margin-top: 36px;
+}
+
+.home__rights-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid #ddd;
+}
+
+.home__rights-head .home__section-title {
+  margin: 0 0 8px;
+}
+
+.home__rights-subtitle {
+  margin: 0 0 12px 14px;
+  color: #666;
+  font-size: 13px;
+}
+
+.home__rights-more {
+  flex: none;
+  margin-bottom: 12px;
+  color: #004b98;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.home__rights-more:hover {
+  text-decoration: underline;
+}
+
+.home__rights-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px 20px;
+}
+
+@media (max-width: 800px) {
+  .home__rights-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 350px) {
+  .home__book-grid, .home__rights-grid { grid-template-columns: 1fr; }
+}
+
 .home__empty {
   color: #888;
+}
+
+.home__clients {
+  margin-top: 36px;
+}
+
+.home__clients-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home__clients-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  color: #555;
+}
+
+.home__client-remove,
+.home__client-editor button {
+  padding: 6px 12px;
+  border: 1px solid #ccc;
+  background: #fff;
+  color: #333;
+  cursor: pointer;
+}
+
+.home__client-editor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.home__client-editor input {
+  min-width: 220px;
+  padding: 7px 9px;
+  border: 1px solid #ccc;
 }
 </style>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useAuthStore } from '@/stores/auth'
-import { useRouter } from 'vue-router'
+import { RouterView, useRouter } from 'vue-router'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -21,7 +21,7 @@ function handleLogout() {
       </div>
     </header>
     <main class="admin-main">
-      <slot />
+      <RouterView />
     </main>
   </div>
 </template>

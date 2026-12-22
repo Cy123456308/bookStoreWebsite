@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SizedText from '@/components/SizedText.vue'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useBooksStore } from '@/stores/books'
@@ -115,7 +116,7 @@ watch(
 </script>
 
 <template>
-  <section class="book-detail">
+  <section class="book-detail" :class="{ 'book-detail--editing': auth.editing }">
     <RouterLink class="book-detail__back" to="/books">‹ 書籍一覧へ</RouterLink>
 
     <p v-if="notFound" class="book-detail__empty">書籍が見つかりませんでした。</p>
@@ -136,7 +137,7 @@ watch(
             <input
               ref="uploadRef"
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/gif,image/webp"
               @change="(e) => {
                 const t = e.target as HTMLInputElement
                 if (t.files?.[0]) onCoverChange(t.files[0])
@@ -172,6 +173,7 @@ watch(
                 ¥<InlineEdit
                   :model-value="String(book.price || 0)"
                   :editing="auth.editing"
+                  compact
                   placeholder="価格"
                   @save="(v) => saveField('price', Number(v) || 0)"
                 />（税込）
@@ -235,7 +237,7 @@ watch(
             />
           </div>
           <p v-else-if="book.description" class="book-detail__desc">
-            {{ book.description }}
+            <SizedText :value="book.description" />
           </p>
 
           <div v-if="auth.editing" class="book-detail__field">
@@ -321,8 +323,9 @@ watch(
 .book-detail__cover {
   width: 300px;
   flex-shrink: 0;
+  align-self: flex-start;
   aspect-ratio: 3 / 4;
-  background: #ddd;
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -334,7 +337,7 @@ watch(
 .book-detail__cover img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .book-detail__cover-upload {
@@ -409,6 +412,10 @@ watch(
   color: #333;
 }
 
+.book-detail__meta-row:first-child dd {
+  white-space: nowrap;
+}
+
 .book-detail__category-select {
   min-width: 180px;
   padding: 4px 8px;
@@ -424,6 +431,7 @@ watch(
   color: #333;
   margin: 0 0 24px;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .book-detail__field {
@@ -515,5 +523,21 @@ watch(
 .book-detail__empty {
   color: #888;
   padding: 24px 0;
+}
+
+@media (max-width: 700px) {
+  .book-detail:not(.book-detail--editing) .book-detail__main { flex-direction: column; gap: 22px; }
+  .book-detail:not(.book-detail--editing) .book-detail__cover { width: min(300px, 100%); }
+  .book-detail:not(.book-detail--editing) .book-detail__title { font-size: 22px; }
+  .book-detail:not(.book-detail--editing) .book-detail__sample-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .book-detail:not(.book-detail--editing) .book-detail__section-title { margin-top: 30px; }
+  .book-detail:not(.book-detail--editing) .book-detail__pager { margin-top: 32px; }
+  .book-detail:not(.book-detail--editing) .book-detail__meta-row:first-child dd { white-space: normal; }
+  .book-detail:not(.book-detail--editing) .book-detail__category-select { min-width: 0; max-width: 100%; }
+}
+
+@media (max-width: 380px) {
+  .book-detail:not(.book-detail--editing) .book-detail__sample-grid { grid-template-columns: 1fr; }
+  .book-detail:not(.book-detail--editing) .book-detail__meta-row { gap: 10px; }
 }
 </style>

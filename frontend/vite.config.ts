@@ -12,9 +12,9 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      // 开发期把 /api 代理到 Flask 后端
-      '/api': 'http://localhost:5000',
-      '/uploads': 'http://localhost:5000',
+      // 开发期把 /api 代理到 Laravel 后端
+      '/api': 'http://localhost:8000',
+      '/uploads': 'http://localhost:8000',
     },
   },
 })

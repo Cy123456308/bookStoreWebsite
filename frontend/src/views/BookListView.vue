@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import SizeEditor from '@/components/SizeEditor.vue'
 import { ref, computed, onMounted, watch } from 'vue'
 import BookCard from '@/components/BookCard.vue'
 import { useBooksStore } from '@/stores/books'
 import { useAuthStore } from '@/stores/auth'
-import { updateBook, createBook, deleteBook, createCategory, deleteCategory, fetchCategoryUsage, uploadImage } from '@/api'
+import { updateBook, createBook, deleteBook, createCategory, updateCategory, deleteCategory, fetchCategoryUsage, uploadImage } from '@/api'
 import type { Book } from '@/types'
+import ImageField from '@/components/ImageField.vue'
 
 const books = useBooksStore()
 const auth = useAuthStore()
@@ -17,6 +19,11 @@ const page = ref(1)
 const savingId = ref('')
 const newCategoryName = ref('')
 const categoryUsage = ref<Array<{ id: string; name: string; bookCount: number }>>([])
+const bookDraft = ref<Partial<Book> | null>(null)
+const editingBookId = ref<string | null>(null)
+const draftError = ref('')
+const editingCategoryId = ref('')
+const categoryNameDraft = ref('')
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -123,20 +130,42 @@ async function updateBookCover(book: Book, file: File) {
 }
 
 async function addBook() {
-  savingId.value = 'new'
+  editingBookId.value = null
+  draftError.value = ''
+  bookDraft.value = {
+    title: '', author: '', cover: '', price: 0, isbn: '', publishDate: '',
+    category: books.categories[0]?.id || '', description: '', onSale: true,
+    amazonUrl: '', relatedIds: [], sampleImages: [], sortWeight: books.total, featured: false,
+  }
+}
+
+function editBook(book: Book) {
+  editingBookId.value = book.id
+  draftError.value = ''
+  bookDraft.value = { ...book }
+}
+
+async function saveBookDraft() {
+  if (!bookDraft.value?.title?.trim()) {
+    draftError.value = '書名を入力してください。'
+    return
+  }
+  savingId.value = editingBookId.value || 'new'
+  draftError.value = ''
   try {
-    const newBook = await createBook({
-      title: '新しい書籍',
-      author: '',
-      category: books.categories[0]?.id || '',
-      onSale: true,
-      sortWeight: books.books.length,
-      featured: false,
-    })
-    books.books.unshift(newBook)
+    const payload = { ...bookDraft.value, title: bookDraft.value.title.trim() }
+    if (editingBookId.value) {
+      const updated = await updateBook(editingBookId.value, payload)
+      const index = books.books.findIndex((book) => book.id === editingBookId.value)
+      if (index >= 0) books.books[index] = { ...books.books[index], ...updated }
+    } else {
+      await createBook(payload)
+      await load()
+    }
+    bookDraft.value = null
+    editingBookId.value = null
   } catch (e) {
-    console.error('addBook failed:', e)
-    handleAdminError(e, '書籍の追加に失敗しました')
+    draftError.value = e instanceof Error ? e.message : '保存に失敗しました。'
   } finally {
     savingId.value = ''
   }
@@ -219,6 +248,24 @@ async function addCategory() {
   }
 }
 
+function editCategory(id: string, name: string) {
+  editingCategoryId.value = id
+  categoryNameDraft.value = name
+}
+
+async function saveCategoryName(id: string) {
+  const name = categoryNameDraft.value.trim()
+  if (!name) return
+  try {
+    await updateCategory(id, { name })
+    await books.loadCategories()
+    if (activeCategory.value === id) await load(false)
+    editingCategoryId.value = ''
+  } catch (e) {
+    handleAdminError(e, 'カテゴリ名の更新に失敗しました')
+  }
+}
+
 async function removeCategory(catId: string, catName: string, bookCount: number) {
   if (bookCount > 0) {
     alert('このカテゴリには書籍があるため削除できません。')
@@ -258,9 +305,9 @@ watch(
 <template>
   <section class="book-list">
     <header class="book-list__header">
-      <h1 class="book-list__title">書籍</h1>
+      <h1 class="book-list__title">主要出版物</h1>
       <p class="book-list__intro">
-        中国の文芸・歴史・思想・哲学・文化・民俗などの書籍を取り扱っています。
+        中国の文芸・歴史・思想・哲学・文化・民俗などを中心とした出版活動を行っております。
       </p>
     </header>
 
@@ -321,8 +368,11 @@ watch(
       </div>
       <ul class="book-list__category-list">
         <li v-for="cat in categoryManageItems" :key="cat.id" class="book-list__category-item">
-          <span class="book-list__category-name">{{ cat.name }}</span>
+          <input v-if="editingCategoryId === cat.id" v-model="categoryNameDraft" class="book-list__category-input" @keydown.enter.prevent="saveCategoryName(cat.id)" />
+          <span v-else class="book-list__category-name">{{ cat.name }}</span>
           <span class="book-list__category-count">{{ cat.bookCount }} 冊</span>
+          <button v-if="editingCategoryId === cat.id" type="button" class="book-list__category-del-btn" @click="saveCategoryName(cat.id)">保存</button>
+          <button v-else type="button" class="book-list__category-del-btn" @click="editCategory(cat.id, cat.name)">編集</button>
           <button
             type="button"
             class="book-list__category-del-btn"
@@ -336,6 +386,26 @@ watch(
       <p class="book-list__category-hint">書籍が 0 冊のカテゴリのみ削除できます。</p>
     </div>
 
+    <form v-if="auth.editing && bookDraft" class="book-list__editor" @submit.prevent="saveBookDraft">
+      <h2>{{ editingBookId ? '書籍を編集' : '書籍を追加' }}</h2>
+      <div class="book-list__editor-grid">
+        <label>書名<input v-model="bookDraft.title" required /></label>
+        <label>著者<input v-model="bookDraft.author" /></label>
+        <label>カテゴリ<select v-model="bookDraft.category"><option value="">未分類</option><option v-for="cat in books.categories" :key="cat.id" :value="cat.id">{{ cat.name }}</option></select></label>
+        <label>価格<input v-model.number="bookDraft.price" type="number" min="0" /></label>
+        <label>ISBN<input v-model="bookDraft.isbn" /></label>
+        <label>発行日<input v-model="bookDraft.publishDate" type="date" /></label>
+        <label>Amazon URL<input v-model="bookDraft.amazonUrl" type="url" /></label>
+        <label>表示順<input v-model.number="bookDraft.sortWeight" type="number" /></label>
+        <label>販売状態<select v-model="bookDraft.onSale"><option :value="true">販売中</option><option :value="false">販売停止</option></select></label>
+        <label>ホームおすすめ<select v-model="bookDraft.featured"><option :value="true">はい</option><option :value="false">いいえ</option></select></label>
+        <div class="book-list__editor-description">説明<SizeEditor v-model="bookDraft.description" label="書籍の説明" :rows="5" /></div>
+      </div>
+      <ImageField v-model="bookDraft.cover" label="表紙画像" preview-fit="contain" />
+      <p v-if="draftError" class="book-list__editor-error" role="alert">{{ draftError }}</p>
+      <div class="book-list__editor-actions"><button type="button" @click="bookDraft = null">キャンセル</button><button type="submit" :disabled="savingId !== ''">{{ savingId ? '保存中…' : '保存' }}</button></div>
+    </form>
+
     <div v-if="books.books.length" class="book-list__grid">
       <div v-for="(book, idx) in books.books" :key="book.id" class="book-list__card-wrap">
         <BookCard
@@ -343,10 +413,11 @@ watch(
           :on-save="auth.editing ? saveBookField : undefined"
         />
         <div v-if="auth.editing" class="book-list__card-admin">
+          <button type="button" class="book-list__edit-btn" @click="editBook(book)">詳細編集</button>
           <label class="book-list__cover-btn" title="画像変更">
             <input
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/gif,image/webp"
               @change="(e) => {
                 const t = e.target as HTMLInputElement
                 if (t.files?.[0]) updateBookCover(book, t.files[0])
@@ -472,6 +543,11 @@ watch(
   font-family: inherit;
 }
 
+@media (max-width: 600px) {
+  .book-list__tab { min-height: 42px; padding: 8px 12px; }
+  .book-list__toolbar { align-items: stretch; }
+}
+
 .book-list__tab:hover {
   color: #000;
 }
@@ -544,6 +620,19 @@ watch(
   margin-top: 6px;
   justify-content: center;
 }
+
+.book-list__editor { margin: 0 0 22px; padding: 18px; background: #fff; border: 1px solid #ddd; }
+.book-list__editor h2 { margin: 0 0 14px; font-size: 18px; }
+.book-list__editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; margin-bottom: 16px; }
+.book-list__editor-grid label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
+.book-list__editor-grid input, .book-list__editor-grid select, .book-list__editor-grid textarea { min-width: 0; width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #ccc; font: inherit; }
+.book-list__editor-description { grid-column: 1 / -1; }
+.book-list__editor-error { color: #b42318; font-size: 13px; }
+.book-list__editor-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.book-list__editor-actions button, .book-list__edit-btn { padding: 6px 10px; border: 1px solid #aaa; background: #fff; color: #333; cursor: pointer; font: inherit; font-size: 12px; }
+.book-list__editor-actions button[type="submit"] { border-color: #333; background: #333; color: #fff; }
+
+@media (max-width: 600px) { .book-list__editor-grid { grid-template-columns: 1fr; } .book-list__editor-description { grid-column: 1; } }
 
 .book-list__cover-btn {
   display: inline-flex;
@@ -705,7 +794,7 @@ watch(
 
 .book-list__grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30ch), 1fr));
   gap: 20px;
 }
 
@@ -723,8 +812,8 @@ watch(
 }
 
 .book-list__page {
-  min-width: 34px;
-  height: 34px;
+  min-width: 40px;
+  min-height: 40px;
   padding: 0 8px;
   border: 1px solid #ddd;
   background: #fff;

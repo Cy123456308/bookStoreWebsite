@@ -4,9 +4,12 @@ import { useAuthStore } from '@/stores/auth'
 import { useSiteStore } from '@/stores/site'
 import { updateSite } from '@/api'
 import InlineEdit from '@/components/InlineEdit.vue'
+import ImageField from '@/components/ImageField.vue'
 
 const auth = useAuthStore()
 const site = useSiteStore()
+defineProps<{ mobileMenuOpen: boolean }>()
+const emit = defineEmits<{ 'toggle-mobile-menu': [] }>()
 
 const saving = ref(false)
 const saveMsg = ref('')
@@ -34,28 +37,24 @@ async function saveField(field: string, value: string) {
 </script>
 
 <template>
-  <header class="site-header">
+  <header class="site-header" :class="{ 'site-header--editing': auth.isLoggedIn && auth.editing }">
     <div class="site-header__top">
-      <RouterLink class="site-header__logo" to="/sy" aria-label="ホーム">
+      <div v-if="auth.isLoggedIn && auth.editing" class="site-header__logo-editor">
+        <ImageField
+          :model-value="site.info?.logoUrl || ''"
+          label="ロゴ画像"
+          @update:model-value="(value) => saveField('logoUrl', value)"
+        />
+      </div>
+      <RouterLink v-else class="site-header__logo" to="/sy" aria-label="ホーム">
         <img
-          v-if="site.info?.logoUrl"
-          :src="site.info.logoUrl"
-          alt="ロゴ"
+          :src="site.info?.logoUrl || '/hirogawa-logo.jpg'"
+          alt="HIROGAWA"
           class="site-header__logo-img"
         />
-        <span v-else class="site-header__logo-placeholder">LOGO</span>
       </RouterLink>
 
       <div class="site-header__right">
-        <p class="site-header__intro">
-          <InlineEdit
-            :model-value="site.info?.intro || ''"
-            :editing="auth.editing"
-            tag="textarea"
-            placeholder="紹介文を入力"
-            @save="(v) => saveField('intro', v)"
-          />
-        </p>
         <a
           class="site-header__twitter"
           :href="site.info?.twitterUrl || '#'"
@@ -72,6 +71,17 @@ async function saveField(field: string, value: string) {
             />
           </span>
         </a>
+        <button
+          v-if="!auth.editing"
+          class="site-header__menu-toggle"
+          type="button"
+          :aria-expanded="mobileMenuOpen"
+          aria-controls="mobile-site-nav-links"
+          :aria-label="mobileMenuOpen ? 'メニューを閉じる' : 'メニューを開く'"
+          @click="emit('toggle-mobile-menu')"
+        >
+          <span></span><span></span><span></span>
+        </button>
       </div>
     </div>
     <div v-if="auth.isLoggedIn && auth.editing" class="site-header__save-status">
@@ -83,17 +93,28 @@ async function saveField(field: string, value: string) {
 
 <style scoped>
 .site-header {
-  width: 1200px;
-  height: 107px;
+  width: min(1200px, calc(100% - 32px));
+  min-height: 107px;
   margin: 0 auto;
   box-sizing: border-box;
+}
+
+.site-header--editing {
+  height: auto;
 }
 
 .site-header__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 107px;
+  min-height: 107px;
+}
+
+.site-header--editing .site-header__top {
+  height: auto;
+  min-height: 107px;
+  padding: 12px 0;
+  box-sizing: border-box;
 }
 
 .site-header__logo {
@@ -101,6 +122,9 @@ async function saveField(field: string, value: string) {
   align-items: center;
   text-decoration: none;
 }
+
+.site-header__logo-editor { width: 220px; flex: none; }
+.site-header__logo-editor :deep(.image-field__preview) { width: 207px; height: 73px; aspect-ratio: auto; }
 
 .site-header__logo-img {
   width: 207px;
@@ -130,15 +154,6 @@ async function saveField(field: string, value: string) {
   min-width: 0;
 }
 
-.site-header__intro {
-  margin: 0;
-  max-width: 620px;
-  text-align: right;
-  font-size: 11.2px;
-  line-height: 1.75;
-  color: #333;
-}
-
 .site-header__twitter {
   display: flex;
   align-items: center;
@@ -147,6 +162,8 @@ async function saveField(field: string, value: string) {
   text-decoration: none;
   color: #333;
 }
+
+.site-header__twitter-text { min-width: 0; }
 
 .site-header__twitter-icon {
   display: inline-flex;
@@ -174,5 +191,28 @@ async function saveField(field: string, value: string) {
 
 .site-header__save-success {
   color: #2a7;
+}
+
+.site-header__menu-toggle { display: none; }
+
+@media (max-width: 700px) {
+  .site-header { width: calc(100% - 32px); min-height: 82px; }
+  .site-header__top { min-height: 82px; height: auto; gap: 12px; }
+  .site-header__logo-img, .site-header__logo-placeholder { width: 160px; height: auto; max-height: 58px; }
+  .site-header__right { flex: 0 0 auto; }
+  .site-header__twitter { display: none; }
+  .site-header__menu-toggle {
+    display: flex;
+    width: 46px;
+    height: 46px;
+    padding: 12px 10px;
+    flex-direction: column;
+    justify-content: space-between;
+    border: 0;
+    background: #0878d1;
+    cursor: pointer;
+  }
+  .site-header__menu-toggle span { display: block; width: 26px; height: 3px; background: #fff; }
+  .site-header--editing .site-header__top { min-height: 82px; }
 }
 </style>

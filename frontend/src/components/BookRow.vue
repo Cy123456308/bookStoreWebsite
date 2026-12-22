@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SizedText from '@/components/SizedText.vue'
 import type { Book } from '@/types'
 
 defineProps<{
@@ -27,7 +28,7 @@ defineProps<{
         </div>
         <h3 class="book-row__item-title">{{ book.title }}</h3>
         <p v-if="book.author" class="book-row__author">{{ book.author }}</p>
-        <p v-if="book.description" class="book-row__desc">{{ book.description }}</p>
+        <p v-if="book.description" class="book-row__desc"><SizedText :value="book.description" /></p>
         <p v-if="book.price" class="book-row__price">¥{{ book.price }}</p>
       </RouterLink>
     </div>
@@ -65,18 +66,23 @@ defineProps<{
   display: flex;
   gap: 20px;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
   padding-bottom: 8px;
 }
 
 .book-row__item {
-  flex: 0 0 175px;
+  flex: 0 0 min(30ch, calc(100vw - 48px));
+  scroll-snap-align: start;
   text-decoration: none;
   color: inherit;
 }
 
 .book-row__cover {
-  width: 175px;
-  height: 280px;
+  width: min(175px, 100%);
+  height: auto;
+  aspect-ratio: 3 / 4;
   background: #ddd;
   display: flex;
   align-items: center;
@@ -88,12 +94,13 @@ defineProps<{
 .book-row__cover img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .book-row__item-title {
   font-size: 14px;
   margin: 8px 0 4px;
+  overflow-wrap: anywhere;
 }
 
 .book-row__author,
@@ -101,6 +108,7 @@ defineProps<{
   font-size: 12px;
   color: #666;
   margin: 0 0 4px;
+  overflow-wrap: anywhere;
 }
 
 .book-row__desc {

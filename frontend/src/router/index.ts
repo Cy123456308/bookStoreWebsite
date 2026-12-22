@@ -34,26 +34,28 @@ const routes: RouteRecordRaw[] = [
     name: 'column-detail',
     component: () => import('@/views/ArticleDetailView.vue'),
   },
-  {
-    path: '/shxw',
-    name: 'order',
-    component: () => import('@/views/OrderView.vue'),
-  },
+  { path: '/shxw', redirect: '/books' },
   {
     path: '/zpxx',
     name: 'company',
     component: () => import('@/views/CompanyView.vue'),
   },
   {
+    path: '/rights',
+    name: 'rights',
+    component: () => import('@/views/RightsView.vue'),
+  },
+  {
+    path: '/rights/books',
+    name: 'rights-books',
+    component: () => import('@/views/RightsBooksView.vue'),
+  },
+  {
     path: '/contact',
     name: 'contact',
     component: () => import('@/views/ContactView.vue'),
   },
-  {
-    path: '/information',
-    name: 'information',
-    component: () => import('@/views/DownloadView.vue'),
-  },
+  { path: '/information', redirect: '/sy' },
   {
     path: '/admin/login',
     name: 'admin-login',

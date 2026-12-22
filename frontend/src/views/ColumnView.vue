@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { decodeText } from '@/textSize'
+import { RouterLink } from 'vue-router'
 import { ref, computed, onMounted } from 'vue'
 import { useArticlesStore } from '@/stores/articles'
 import { useAuthStore } from '@/stores/auth'
@@ -52,8 +54,8 @@ async function saveArticleField(article: Article, field: string, value: string) 
     }
     saveMsg.value = '保存しました'
     setTimeout(() => (saveMsg.value = ''), 2000)
-  } catch {
-    saveMsg.value = '保存に失敗しました'
+  } catch (e) {
+    saveMsg.value = '保存に失敗しました: ' + (e instanceof Error ? e.message : '')
   } finally {
     saving.value = false
   }
@@ -64,7 +66,7 @@ async function addArticle() {
   saveMsg.value = ''
   try {
     const created = await createArticle({
-      title: '新しいコラム',
+      title: '新しいお知らせ',
       excerpt: '',
       body: '',
       publishedAt: new Date().toISOString().slice(0, 10),
@@ -72,7 +74,7 @@ async function addArticle() {
       featured: false,
     })
     articles.articles.unshift(created)
-    saveMsg.value = 'コラムを追加しました'
+    saveMsg.value = 'お知らせを追加しました'
     setTimeout(() => (saveMsg.value = ''), 2000)
   } catch (e) {
     console.error('addArticle failed:', e)
@@ -88,7 +90,7 @@ async function removeArticle(article: Article) {
   try {
     await deleteArticle(article.id)
     articles.articles = articles.articles.filter((a) => a.id !== article.id)
-    saveMsg.value = 'コラムを削除しました'
+    saveMsg.value = 'お知らせを削除しました'
     setTimeout(() => (saveMsg.value = ''), 2000)
   } catch (e) {
     console.error('removeArticle failed:', e)
@@ -110,8 +112,8 @@ async function onCoverUpload(article: Article, file: File) {
     }
     saveMsg.value = '画像を更新しました'
     setTimeout(() => (saveMsg.value = ''), 2000)
-  } catch {
-    saveMsg.value = 'アップロードに失敗しました'
+  } catch (e) {
+    saveMsg.value = 'アップロードに失敗しました: ' + (e instanceof Error ? e.message : '')
   } finally {
     saving.value = false
   }
@@ -123,14 +125,14 @@ onMounted(load)
 <template>
   <section class="column">
     <header class="column__header">
-      <h1 class="column__title">コラム</h1>
+      <h1 class="column__title">お知らせ</h1>
       <p class="column__intro">
-        出版活動や書籍にまつわる話題をお届けします。
+        出版・書籍・文化交流に関する話題をお届けいたします。
       </p>
     </header>
 
     <div v-if="auth.editing" class="column__admin-actions">
-      <button type="button" class="column__add-btn" @click="addArticle">+ コラム追加</button>
+      <button type="button" class="column__add-btn" @click="addArticle">+ お知らせ追加</button>
     </div>
 
     <!-- Admin save status -->
@@ -141,14 +143,14 @@ onMounted(load)
 
     <ul v-if="articles.articles.length" class="column__list">
       <li v-for="a in articles.articles" :key="a.id" class="column__item">
-        <RouterLink class="column__link" :to="auth.editing ? '#' : `/shhy/${a.id}`">
+        <component :is="auth.editing ? 'div' : RouterLink" class="column__link" :class="{ 'column__link--editing': auth.editing }" :to="'/shhy/' + a.id">
           <span class="column__thumb">
-            <img v-if="a.cover" :src="a.cover" :alt="a.title" />
+            <img v-if="a.cover" :src="a.cover" :alt="decodeText(a.title).text" />
             <span v-else>图</span>
             <label v-if="auth.editing" class="column__thumb-upload">
               <input
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/gif,image/webp"
                 @change="(e) => {
                   const t = e.target as HTMLInputElement
                   if (t.files?.[0]) onCoverUpload(a, t.files[0])
@@ -160,7 +162,7 @@ onMounted(load)
           <span class="column__body">
             <span class="column__item-title">
               <InlineEdit
-                :model-value="a.title"
+                sized :model-value="a.title"
                 :editing="auth.editing"
                 placeholder="タイトル"
                 @save="(v) => saveArticleField(a, 'title', v)"
@@ -184,14 +186,15 @@ onMounted(load)
               />
             </span>
           </span>
-        </RouterLink>
+        </component>
+        <RouterLink v-if="auth.editing" class="column__edit-body" :to="{ path: '/shhy/' + a.id }">本文を編集</RouterLink>
         <button v-if="auth.editing" type="button" class="column__remove-btn" @click="removeArticle(a)">削除</button>
       </li>
     </ul>
     <p v-else-if="articles.loaded" class="column__empty">
-      コラム記事がまだありません。
+      お知らせ記事がまだありません。
     </p>
-    <p v-else class="column__empty">コラムを読み込み中…（占位）</p>
+    <p v-else class="column__empty">お知らせを読み込み中…（占位）</p>
 
     <nav v-if="totalPages > 1" class="column__pager" aria-label="ページ送り">
       <button
@@ -266,6 +269,8 @@ onMounted(load)
   background: #c00;
   color: #fff;
 }
+
+.column__edit-body { display: inline-block; margin: 8px 12px 0 0; color: #004b98; font-size: 12px; }
 
 .column__title {
   font-size: 24px;
@@ -378,6 +383,12 @@ onMounted(load)
   overflow: hidden;
 }
 
+.column__link--editing .column__body { flex: 1; }
+.column__link--editing .column__item-excerpt { display: block; overflow: visible; }
+@media (max-width: 640px) {
+  .column__link--editing { flex-direction: column; }
+}
+
 .column__date {
   font-size: 11px;
   color: #999;
@@ -398,8 +409,8 @@ onMounted(load)
 }
 
 .column__page {
-  min-width: 34px;
-  height: 34px;
+  min-width: 40px;
+  min-height: 40px;
   padding: 0 8px;
   border: 1px solid #ddd;
   background: #fff;
@@ -430,5 +441,17 @@ onMounted(load)
 .column__ellipsis {
   color: #999;
   padding: 0 4px;
+}
+
+@media (max-width: 560px) {
+  .column__link { gap: 12px; padding: 14px 2px; }
+  .column__thumb { width: 112px; height: 84px; }
+  .column__item-title { font-size: 15px; overflow-wrap: anywhere; }
+  .column__item-excerpt { font-size: 12px; }
+}
+
+@media (max-width: 360px) {
+  .column__link { gap: 10px; }
+  .column__thumb { width: 88px; height: 72px; }
 }
 </style>

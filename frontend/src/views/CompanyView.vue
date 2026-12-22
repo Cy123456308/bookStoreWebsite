@@ -84,14 +84,18 @@ function saveCompanyField(key: string, value: string) {
               placeholder="社名"
               @save="(v) => saveField('name', v)"
             />
-            <span v-if="company.englishName" class="company__en">
-              （<InlineEdit
-                :model-value="company.englishName"
-                :editing="auth.editing"
-                placeholder="英文社名"
-                @save="(v) => saveCompanyField('englishName', v)"
-              />）
-            </span>
+            <InlineEdit
+              v-if="company.englishName"
+              class="company__en"
+              :model-value="company.englishName"
+              :editing="auth.editing"
+              placeholder="英文社名"
+              @save="(v) => saveCompanyField('englishName', v)"
+            >
+              <template #default>
+                <span>{{ company.englishName }}</span>
+              </template>
+            </InlineEdit>
           </dd>
         </div>
         <div v-if="company.homepageUrl || auth.editing" class="company__row">
@@ -239,6 +243,25 @@ function saveCompanyField(key: string, value: string) {
   font-weight: 400;
 }
 
+.company__row dd :deep(.company__en) {
+  width: auto;
+  vertical-align: baseline;
+}
+
+.company__row dd :deep(.company__en .inline-edit__display) {
+  display: inline-flex;
+  width: auto;
+}
+
+.company__row dd :deep(.company__en .inline-edit__hint) {
+  display: none;
+}
+
+.company__row dd :deep(.company__en .inline-edit__input) {
+  width: auto;
+  min-width: 12ch;
+}
+
 .company__sub {
   margin: 6px 0 0;
   font-size: 12px;
@@ -262,5 +285,13 @@ function saveCompanyField(key: string, value: string) {
 .company__empty {
   color: #888;
   padding: 24px 0;
+}
+
+@media (max-width: 560px) {
+  .company__title { font-size: 21px; }
+  .company__row { flex-direction: column; gap: 4px; padding: 12px 2px; }
+  .company__row dt { width: auto; }
+  .company__intro { margin-left: 0; }
+  .company__row dd { overflow-wrap: anywhere; }
 }
 </style>

@@ -5,6 +5,7 @@ import type { Banner } from '@/types'
 const props = defineProps<{ banners: Banner[] }>()
 
 const current = ref(0)
+const touchStartX = ref<number | null>(null)
 let timer: ReturnType<typeof setInterval> | null = null
 
 function go(i: number) {
@@ -16,6 +17,16 @@ function next() {
 }
 function prev() {
   go(current.value - 1)
+}
+function onTouchStart(event: TouchEvent) {
+  touchStartX.value = event.changedTouches[0]?.clientX ?? null
+}
+function onTouchEnd(event: TouchEvent) {
+  const endX = event.changedTouches[0]?.clientX
+  if (touchStartX.value === null || endX === undefined) return
+  const distance = endX - touchStartX.value
+  if (Math.abs(distance) > 40) distance < 0 ? next() : prev()
+  touchStartX.value = null
 }
 
 onMounted(() => {
@@ -29,7 +40,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="banner" aria-label="banner">
+  <section class="banner" aria-label="banner" @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
     <template v-if="banners.length">
       <div class="banner__track" :style="{ transform: `translateX(-${current * 100}%)` }">
         <div v-for="b in banners" :key="b.id" class="banner__slide">
@@ -86,9 +97,10 @@ onUnmounted(() => {
 .banner {
   position: relative;
   width: 100%;
-  height: 389px;
+  height: clamp(190px, 32.42vw, 389px);
   overflow: hidden;
   background: #ddd;
+  touch-action: pan-y;
 }
 
 .banner__track {
@@ -171,5 +183,11 @@ onUnmounted(() => {
 }
 .banner__dot--active {
   background: #fff;
+}
+
+@media (max-width: 480px) {
+  .banner { height: clamp(170px, 56vw, 240px); }
+  .banner__nav { width: 36px; height: 48px; }
+  .banner__dots { bottom: 8px; }
 }
 </style>

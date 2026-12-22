@@ -1,12 +1,25 @@
 <script setup lang="ts">
+import SizeEditor from '@/components/SizeEditor.vue'
+import SizedText from '@/components/SizedText.vue'
+import { decodeText } from '@/textSize'
 import { ref, reactive, onMounted } from 'vue'
 import { submitContact } from '@/api'
+import { updateSite } from '@/api'
 import { useSiteStore } from '@/stores/site'
+import { useAuthStore } from '@/stores/auth'
+import ImageField from '@/components/ImageField.vue'
 
 const site = useSiteStore()
-onMounted(() => site.loadSite())
-
-const subjects = ['書籍について', 'ご注文について', 'コラムについて', 'その他']
+const auth = useAuthStore()
+const contactSettings = ref({ email: '', phone: '', twitterUrl: '', address: '' })
+const contactPanelMode = ref<'details' | 'text' | 'image'>('details')
+const contactPanelText = ref('')
+const contactPanelImage = ref('')
+const contactPanelImage2 = ref('')
+const settingsMessage = ref('')
+const settingsError = ref('')
+const savingSettings = ref(false)
+const subjects = ['書籍について', 'ご注文について', 'お知らせについて', 'その他']
 
 const form = reactive({
   name: '',
@@ -22,6 +35,80 @@ const form = reactive({
 const submitted = ref(false)
 const sending = ref(false)
 const error = ref('')
+
+onMounted(async () => {
+  await site.loadSite()
+  contactSettings.value = {
+    email: site.info?.email || '',
+    phone: site.info?.phone || '',
+    twitterUrl: site.info?.twitterUrl || '',
+    address: site.info?.address || '',
+  }
+  contactPanelMode.value = site.info?.contactPanelMode || 'details'
+  contactPanelText.value = site.info?.contactPanelText || ''
+  contactPanelImage.value = site.info?.contactPanelImage || ''
+  contactPanelImage2.value = site.info?.contactPanelImage2 || ''
+})
+
+async function saveContactSettings() {
+  savingSettings.value = true
+  settingsMessage.value = ''
+  settingsError.value = ''
+  try {
+    if (contactPanelMode.value === 'text' && !decodeText(contactPanelText.value).text.trim()) {
+      throw new Error('表示する文章を入力してください。')
+    }
+    if (contactPanelMode.value === 'image' && !contactPanelImage.value && !contactPanelImage2.value) {
+      throw new Error('表示する画像を1枚以上選択してください。')
+    }
+    if (contactPanelText.value.length > 10000) {
+      throw new Error('書式情報を含めて10,000文字以内にしてください。')
+    }
+    const updated = await updateSite({
+      ...contactSettings.value,
+      contactPanelMode: contactPanelMode.value,
+      contactPanelText: contactPanelText.value,
+      contactPanelImage: contactPanelImage.value,
+      contactPanelImage2: contactPanelImage2.value,
+    })
+    site.info = { ...site.info, ...updated } as typeof site.info
+    settingsMessage.value = '保存しました。'
+  } catch (e) {
+    settingsError.value = e instanceof Error ? e.message : '保存に失敗しました。'
+  } finally {
+    savingSettings.value = false
+  }
+}
+
+async function onContactImageChange(slot: 1 | 2, url: string) {
+  if (savingSettings.value) return
+  const previousImage = contactPanelImage.value
+  const previousImage2 = contactPanelImage2.value
+  const previousMode = contactPanelMode.value
+  if (slot === 1) contactPanelImage.value = url
+  else contactPanelImage2.value = url
+  const nextMode = contactPanelImage.value || contactPanelImage2.value ? 'image' : 'details'
+  contactPanelMode.value = nextMode
+  savingSettings.value = true
+  settingsMessage.value = ''
+  settingsError.value = ''
+  try {
+    const updated = await updateSite({
+      contactPanelMode: nextMode,
+      contactPanelImage: contactPanelImage.value,
+      contactPanelImage2: contactPanelImage2.value,
+    })
+    site.info = { ...site.info, ...updated } as typeof site.info
+    settingsMessage.value = url ? '画像を公開しました。' : '画像の表示を解除しました。'
+  } catch (e) {
+    contactPanelImage.value = previousImage
+    contactPanelImage2.value = previousImage2
+    contactPanelMode.value = previousMode
+    settingsError.value = e instanceof Error ? e.message : '画像の保存に失敗しました。'
+  } finally {
+    savingSettings.value = false
+  }
+}
 
 async function onSubmit() {
   error.value = ''
@@ -66,7 +153,7 @@ function reset() {
     <header class="contact__header">
       <h1 class="contact__title">お問い合わせ</h1>
       <p class="contact__intro">
-        ご意見・ご質問など、お気軽にお寄せ下さい。以下のフォーム、または直接のお電話・メールにてご連絡いただけます。
+        ご連絡・ご質問などがございましたら、お気軽にお問い合わせください。以下の項目に必要事項をご入力のうえ、ページ下部の「送信」ボタンをクリックしてください。
       </p>
     </header>
 
@@ -74,7 +161,7 @@ function reset() {
       <!-- フォーム -->
       <div class="contact__form-wrap">
         <p v-if="submitted" class="contact__done">
-          送信しました。確認次第ご連絡いたします。
+          ご連絡いただきありがとうございます。確認次第、改めてご連絡いたします。
           <button type="button" class="contact__again" @click="reset">
             もう一度送信する
           </button>
@@ -123,38 +210,75 @@ function reset() {
           </label>
 
           <button class="contact__submit" type="submit" :disabled="sending">
-            {{ sending ? '送信中…' : '送信する' }}
+            {{ sending ? '送信中…' : '送信' }}
           </button>
           <p v-if="error" class="contact__error">{{ error }}</p>
         </form>
       </div>
 
-      <!-- お問い合わせ先 -->
+      <!-- 管理者が連絡先、文章、画像の表示を切り替えられるエリア -->
       <aside class="contact__info">
-        <h2 class="contact__info-title">お問い合わせ先</h2>
-        <ul class="contact__info-list">
-          <li v-if="site.info?.email" class="contact__info-item">
-            <span class="contact__info-label">メール</span>
-            <a :href="`mailto:${site.info.email}`">{{ site.info.email }}</a>
-          </li>
-          <li v-if="site.info?.phone" class="contact__info-item">
-            <span class="contact__info-label">電話</span>
-            <span>{{ site.info.phone }}</span>
-          </li>
-          <li v-if="site.info?.address" class="contact__info-item">
-            <span class="contact__info-label">所在地</span>
-            <span>{{ site.info.address }}</span>
-          </li>
-          <li v-if="site.info?.twitterUrl" class="contact__info-item">
-            <span class="contact__info-label">X（Twitter）</span>
-            <a :href="site.info.twitterUrl" target="_blank" rel="noopener">
-              {{ site.info.twitterUrl }}
-            </a>
-          </li>
-        </ul>
-        <p class="contact__info-note">
-          ※ 郵便番号・ご住所の入力は任意です。メールまたは電話番号のいずれかをご入力ください。
-        </p>
+        <form v-if="auth.editing" class="contact__settings" @submit.prevent="saveContactSettings">
+          <label>右側の表示
+            <select v-model="contactPanelMode">
+              <option value="details">お問い合わせ先</option>
+              <option value="text">自由な文章</option>
+              <option value="image">画像</option>
+            </select>
+          </label>
+          <template v-if="contactPanelMode === 'details'">
+            <label>メール<input v-model="contactSettings.email" type="email" /></label>
+            <label>電話<input v-model="contactSettings.phone" type="tel" /></label>
+            <label>X / Twitter URL<input v-model="contactSettings.twitterUrl" type="url" /></label>
+            <label>住所<input v-model="contactSettings.address" /></label>
+          </template>
+          <div v-else-if="contactPanelMode === 'text'">表示する文章
+            <SizeEditor v-model="contactPanelText" label="表示する文章" :rows="8" :limit="10000" />
+          </div>
+          <p class="contact__settings-hint">画像を選ぶと、右側の表示が自動で画像に切り替わります。1枚だけでも表示できます。</p>
+          <ImageField :model-value="contactPanelImage" :disabled="savingSettings" label="上の画像" preview-fit="contain" @update:model-value="(url) => onContactImageChange(1, url)" />
+          <button v-if="contactPanelImage" type="button" class="contact__remove-image" :disabled="savingSettings" @click="onContactImageChange(1, '')">上の画像を外す</button>
+          <ImageField :model-value="contactPanelImage2" :disabled="savingSettings" label="下の画像" preview-fit="contain" @update:model-value="(url) => onContactImageChange(2, url)" />
+          <button v-if="contactPanelImage2" type="button" class="contact__remove-image" :disabled="savingSettings" @click="onContactImageChange(2, '')">下の画像を外す</button>
+          <button type="submit" :disabled="savingSettings">{{ savingSettings ? '保存中…' : '表示内容を保存' }}</button>
+          <p v-if="settingsMessage" role="status">{{ settingsMessage }}</p>
+          <p v-if="settingsError" class="contact__settings-error" role="alert">{{ settingsError }}</p>
+        </form>
+        <template v-if="!site.info?.contactPanelMode || site.info.contactPanelMode === 'details'">
+          <h2 class="contact__info-title">お問い合わせ先</h2>
+          <ul class="contact__info-list">
+            <li v-if="site.info?.email" class="contact__info-item">
+              <span class="contact__info-label">メール</span>
+              <a :href="`mailto:${site.info.email}`">{{ site.info.email }}</a>
+            </li>
+            <li v-if="site.info?.phone" class="contact__info-item">
+              <span class="contact__info-label">電話</span>
+              <span>{{ site.info.phone }}</span>
+            </li>
+            <li v-if="site.info?.address" class="contact__info-item">
+              <span class="contact__info-label">所在地</span>
+              <span>{{ site.info.address }}</span>
+            </li>
+            <li v-if="site.info?.twitterUrl" class="contact__info-item">
+              <span class="contact__info-label">X（Twitter）</span>
+              <a :href="site.info.twitterUrl" target="_blank" rel="noopener">
+                {{ site.info.twitterUrl }}
+              </a>
+            </li>
+          </ul>
+          <p class="contact__info-note">
+            ※ 郵便番号・ご住所の入力は任意です。メールまたは電話番号のいずれかをご入力ください。
+          </p>
+        </template>
+        <p v-else-if="site.info.contactPanelMode === 'text'" class="contact__custom-text"><SizedText :value="site.info.contactPanelText || ''" /></p>
+        <div v-else-if="site.info.contactPanelMode === 'image'" class="contact__image-stack">
+          <div v-if="site.info.contactPanelImage" class="contact__image-frame">
+            <img class="contact__custom-image" :src="site.info.contactPanelImage" alt="お問い合わせ先の画像 1" />
+          </div>
+          <div v-if="site.info.contactPanelImage2" class="contact__image-frame">
+            <img class="contact__custom-image" :src="site.info.contactPanelImage2" alt="お問い合わせ先の画像 2" />
+          </div>
+        </div>
       </aside>
     </div>
   </section>
@@ -281,7 +405,8 @@ function reset() {
 }
 
 .contact__info {
-  flex: 0 0 300px;
+  flex: 0 0 380px;
+  box-sizing: border-box;
   border: 1px solid #eee;
   padding: 20px;
   background: #fafafa;
@@ -292,6 +417,37 @@ function reset() {
   margin: 0 0 14px;
   padding-bottom: 8px;
   border-bottom: 2px solid #333;
+}
+
+.contact__settings { display: grid; gap: 8px; margin-bottom: 14px; padding: 12px; background: #fff; border: 1px solid #ddd; }
+.contact__settings label { display: grid; gap: 4px; font-size: 12px; color: #555; }
+.contact__settings input,
+.contact__settings select,
+.contact__settings textarea { min-width: 0; width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid #ccc; font: inherit; }
+.contact__settings button { justify-self: start; padding: 7px 12px; border: 0; background: #333; color: #fff; cursor: pointer; }
+.contact__settings .contact__remove-image { background: #fff; border: 1px solid #b42318; color: #b42318; }
+.contact__settings button:disabled { opacity: 0.6; cursor: default; }
+.contact__settings p { margin: 0; color: #26734d; font-size: 12px; }
+.contact__settings .contact__settings-hint { color: #666; line-height: 1.5; }
+.contact__settings .contact__settings-error { color: #b42318; }
+.contact__settings :deep(.image-field__preview) { width: 100%; aspect-ratio: 3 / 2; }
+
+.contact__custom-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+}
+
+.contact__image-stack { display: grid; gap: 20px; }
+
+.contact__image-frame { width: 100%; aspect-ratio: 3 / 2; }
+
+.contact__custom-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .contact__info-list {
@@ -346,5 +502,7 @@ function reset() {
   .contact__grid {
     grid-template-columns: 1fr;
   }
+  .contact__submit { min-height: 48px; min-width: 112px; }
+  .contact__info { padding: 16px; }
 }
 </style>
