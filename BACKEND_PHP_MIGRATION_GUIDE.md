@@ -1,5 +1,7 @@
 # 后端改为 PHP（Laravel）迁移与部署指南
 
+> 历史文档。当前安装方法见 [README](README.md)，同域发布方式见[发布与回退](docs/deployment.md)。
+
 本文用于把当前项目从 Python 后端迁移为 PHP 后端，并优先部署在 Sakura。
 
 ## 1. 目标与原则
@@ -34,7 +36,7 @@ composer create-project laravel/laravel backend_php
 - APP_NAME
 - APP_ENV=production（上线时）
 - APP_URL=你的域名
-- DB_CONNECTION=mysql
+- DB_CONNECTION=sqlite
 - DB_HOST / DB_PORT / DB_DATABASE / DB_USERNAME / DB_PASSWORD
 
 ### 3.3 必要能力

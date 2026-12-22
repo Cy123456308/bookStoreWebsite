@@ -1,5 +1,7 @@
 # Sakura + Render 部署指南（前后端分离）
 
+> 历史文档。当前安装方法见 [README](README.md)，同域发布方式见[发布与回退](docs/deployment.md)。
+
 如果你准备把后端迁移到 PHP（Laravel），请参考：
 - [BACKEND_PHP_MIGRATION_GUIDE.md](BACKEND_PHP_MIGRATION_GUIDE.md)
 
